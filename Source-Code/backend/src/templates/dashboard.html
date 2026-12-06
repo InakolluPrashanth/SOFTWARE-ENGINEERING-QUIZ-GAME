@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h3 class="mb-1">Select a Topic</h3>
+<p class="text-muted">Each quiz has up to {{ per_quiz }} questions and a {{ minutes }}-minute time limit.</p>
+<div class="row g-3 mb-4">
+  {% for t in topics %}
+  <div class="col-md-4"><div class="card h-100 shadow-sm"><div class="card-body d-flex flex-column">
+    <h5>{{ t['topic_name'] }}</h5>
+    <p class="text-muted small flex-grow-1">{{ t['description'] }}</p>
+    <p class="small mb-2">{{ t['n_questions'] }} question(s) in the bank</p>
+    {% if current_user['role'] == 'student' %}
+    <form method="post" action="{{ url_for('main.start_quiz', topic_id=t['topic_id']) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-dark btn-sm" {% if not t['n_questions'] %}disabled{% endif %}>Start Quiz</button>
+    </form>
+    {% else %}
+    <a class="btn btn-outline-dark btn-sm" href="{{ url_for('main.report_topic', topic_id=t['topic_id']) }}">View report</a>
+    {% endif %}
+  </div></div></div>
+  {% else %}<p>No topics yet.</p>{% endfor %}
+</div>
+{% if current_user['role'] == 'student' %}
+<h4>Recent Attempts</h4>
+<table class="table table-bordered bg-white">
+  <thead class="table-secondary"><tr><th>Topic</th><th>Score</th><th>Percentage</th><th></th></tr></thead>
+  <tbody>
+  {% for a in recent %}
+    <tr><td>{{ a['topic_name'] }}</td><td>{{ a['score'] }} / {{ a['total'] }}</td>
+        <td>{{ percentage(a['score'], a['total']) }}%</td>
+        <td><a href="{{ url_for('main.result', attempt_id=a['attempt_id']) }}">View</a></td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No attempts yet. Start a quiz above.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
