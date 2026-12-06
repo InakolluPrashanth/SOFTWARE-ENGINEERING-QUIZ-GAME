@@ -11,7 +11,7 @@
   <div class="col-md-2"><button class="btn btn-dark w-100">Create user</button></div>
 </form>
 <table class="table table-bordered bg-white align-middle">
-  <thead class="table-secondary"><tr><th>Name</th><th>Email</th><th>Role</th><th class="user-actions-column"></th></tr></thead>
+  <thead class="table-secondary"><tr><th>Name</th><th>Email</th><th>Role</th><th style="width:260px"></th></tr></thead>
   <tbody>
   {% for u in users %}
     <tr><td>{{ u['name'] }}</td><td>{{ u['email'] }}</td><td>{{ u['role'] }}</td>
@@ -21,7 +21,7 @@
           <select class="form-select form-select-sm" name="role">{% for r in roles %}<option {% if r == u['role'] %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
           <button class="btn btn-sm btn-outline-dark">Set</button>
         </form>
-        <form method="post" action="{{ url_for('main.admin_user_delete', user_id=u['user_id']) }}" data-confirm="Delete this user?">
+        <form method="post" action="{{ url_for('main.admin_user_delete', user_id=u['user_id']) }}" onsubmit="return confirm('Delete this user?');">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="btn btn-sm btn-outline-danger">Delete</button>
         </form></td></tr>

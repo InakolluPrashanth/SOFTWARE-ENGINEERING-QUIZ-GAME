@@ -1,73 +1,33 @@
 # Software Engineering PBL: Quiz Game
 
-A Flask-based, topic-wise quiz game developed for the Software Engineering Laboratory, II B.Tech I Semester, CSE-AIML, VVITU (2026-27).
+A Flask based, topic wise quiz game for the Software Engineering Laboratory. Students can take timed multiple choice quizzes and review results. Faculty manage questions and reports; administrators manage users, topics, and quiz settings.
 
-## Project team
+## Repository contents
 
-| Student name | Registration number |
-|---|---|
-| I. Prasanth | 2025DAMBT10624 |
-| I. Vyshnavi | 2025DAMBT10625 |
-| I. Jahnavi | 2025DAMBT10626 |
-| I. Moulika | 2025DAMBT10627 |
-| J. Lakshmi Chethana | 2025DAMBT10628 |
-
-**Supervisor / Course Coordinator:** T. Nirajan Babu
-
-## Frontend and backend separation
-
-- `Source-Code/frontend/` contains the Jinja HTML templates, CSS, and browser-side JavaScript.
-- `Source-Code/backend/` contains the Flask routes, quiz logic, database code, schema, seed data, and tests.
-
-The backend renders the frontend templates and serves its static CSS/JavaScript files. This keeps browser presentation and interactions separate from server-side application and database logic while retaining the existing Flask architecture.
-
-## Repository deliverables
-
-- [PBL Project Report](Documentation/PBL_Project_Report.pdf)
-- [Project Presentation](Presentation/PBL_Presentation.pptx)
-- [Frontend source](Source-Code/frontend/)
-- [Backend source](Source-Code/backend/)
+- [Project report](Documentation/PBL_Project_Report.pdf)
+- [Presentation](Presentation/PBL_Presentation.pptx)
+- [Source code](Source-Code/backend/src/)
 - [API documentation](APIs/API_Documentation.md)
 
-## Project structure
-
-```text
-Source-Code/
-├── frontend/
-│   ├── templates/              # Jinja HTML pages
-│   ├── static/
-│   │   ├── css/app.css         # Frontend styling
-│   │   └── js/app.js           # Timer and browser interactions
-│   └── README.md
-└── backend/
-    ├── src/
-    │   ├── app.py              # Flask routes and application setup
-    │   ├── db.py               # Database connection and initialization
-    │   ├── schema.sql          # Database schema
-    │   ├── seed_data.py        # Demo data
-    │   ├── requirements.txt
-    │   └── tests/              # Automated tests
-    └── README.md
-```
+The application uses Flask with SQLite and server rendered HTML templates. The templates are kept under `Source-Code/backend/src/templates/` with the Flask app because Flask renders them directly. `Source-Code/frontend/README.md` explains this layout.
 
 ## Run locally
 
-Open a terminal in `Source-Code/backend/src`:
-
 ```bash
+cd Source-Code/backend/src
 python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# Windows: .venv\Scripts\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python app.py
 ```
 
-Then open `http://127.0.0.1:5000`. Flask loads templates from `Source-Code/frontend/templates` and serves CSS/JavaScript from `Source-Code/frontend/static`. Set a strong `SECRET_KEY` environment variable before deployment. Demo accounts are intended only for local testing.
+Open `http://127.0.0.1:5000`. Set a strong `SECRET_KEY` environment variable for any deployment. The seeded demo accounts are for local testing only; remove them before deploying.
 
-## Technologies
+## Review before publishing
 
-Python 3, Flask, SQLite, HTML, Jinja2, Bootstrap 5, CSS, and JavaScript.
+Check the report and presentation for correct team and guide details. The report includes student names and registration numbers; publish those details only if everyone listed agrees. The last report page currently shows two page numbers (35 and 42), so review that page before submission.
 
 ## AI assistance
 
-AI tools assisted with parts of code generation, review, testing, and documentation. The team should review all generated material and disclose assistance according to the course guidelines.
+The supplied project materials state that AI tools helped with code, tests, and documentation. Review the materials and describe any AI assistance in line with your course's rules.

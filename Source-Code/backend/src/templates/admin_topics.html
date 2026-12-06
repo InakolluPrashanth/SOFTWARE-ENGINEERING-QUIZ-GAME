@@ -13,7 +13,7 @@
   <tbody>
   {% for t in topics %}
     <tr><td>{{ t['topic_name'] }}</td><td>{{ t['description'] }}</td><td>{{ t['n_questions'] }}</td>
-      <td><form method="post" action="{{ url_for('main.admin_topic_delete', topic_id=t['topic_id']) }}" data-confirm="Delete this topic and all its questions?">
+      <td><form method="post" action="{{ url_for('main.admin_topic_delete', topic_id=t['topic_id']) }}" onsubmit="return confirm('Delete this topic and all its questions?');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="btn btn-sm btn-outline-danger">Delete</button></form></td></tr>
   {% endfor %}
