@@ -1,13 +1,13 @@
 # Frontend
 
-This folder contains the user-interface templates for the Software Engineering Quiz Game.
+The frontend folder contains the presentation layer of the Software Engineering Quiz Game.
 
-## Contents
+## Structure
 
-- `templates/`: HTML pages written with Jinja2 template syntax and Bootstrap 5 styling. These include login, registration, dashboard, quiz, result, history, question management, and administration screens.
+- `templates/`: Jinja2 HTML templates for login, registration, dashboard, quiz, results, history, question management, and administration screens.
+- `static/css/app.css`: frontend-specific styles.
+- `static/js/app.js`: browser-side interactions, including confirmation prompts and the quiz countdown timer.
 
 ## How it connects to the backend
 
-The interface is server-rendered by Flask. The backend's `create_app()` function explicitly points Flask to this folder using the `template_folder` setting. Form submissions and page navigation are handled by routes in `Source-Code/backend/src/app.py`.
-
-The current project does not contain a separate React/Vue application or a frontend build process. Bootstrap is loaded from its CDN in the shared base template.
+The Flask backend loads HTML pages from `templates/` and serves files from `static/`. Templates use Bootstrap classes and Jinja2 placeholders to display data supplied by backend routes.

@@ -14,9 +14,12 @@ A Flask-based, topic-wise quiz game developed for the Software Engineering Labor
 
 **Supervisor / Course Coordinator:** T. Nirajan Babu
 
-## Project overview
+## Frontend and backend separation
 
-Students can practise Software Engineering topics through multiple-choice quizzes, receive scores and feedback, and review previous attempts. Faculty-facing functions support question-bank management and reports; administrator functions support user, topic, and quiz-setting management.
+- `Source-Code/frontend/` contains the Jinja HTML templates, CSS, and browser-side JavaScript.
+- `Source-Code/backend/` contains the Flask routes, quiz logic, database code, schema, seed data, and tests.
+
+The backend renders the frontend templates and serves its static CSS/JavaScript files. This keeps browser presentation and interactions separate from server-side application and database logic while retaining the existing Flask architecture.
 
 ## Repository deliverables
 
@@ -31,16 +34,19 @@ Students can practise Software Engineering topics through multiple-choice quizze
 ```text
 Source-Code/
 ├── frontend/
-│   ├── templates/          # HTML/Jinja templates rendered by Flask
+│   ├── templates/              # Jinja HTML pages
+│   ├── static/
+│   │   ├── css/app.css         # Frontend styling
+│   │   └── js/app.js           # Timer and browser interactions
 │   └── README.md
 └── backend/
     ├── src/
-    │   ├── app.py          # Flask routes, quiz logic, and JSON endpoints
-    │   ├── db.py           # Database connection and initialization
-    │   ├── schema.sql      # Database schema
-    │   ├── seed_data.py    # Demo data
+    │   ├── app.py              # Flask routes and application setup
+    │   ├── db.py               # Database connection and initialization
+    │   ├── schema.sql          # Database schema
+    │   ├── seed_data.py        # Demo data
     │   ├── requirements.txt
-    │   └── tests/          # Automated tests
+    │   └── tests/              # Automated tests
     └── README.md
 ```
 
@@ -50,17 +56,17 @@ Open a terminal in `Source-Code/backend/src`:
 
 ```bash
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python app.py
 ```
 
-Then open `http://127.0.0.1:5000`. The Flask application loads its Jinja templates from `Source-Code/frontend/templates`. Set a strong `SECRET_KEY` environment variable before deployment. Demo accounts are intended only for local testing.
+Then open `http://127.0.0.1:5000`. Flask loads templates from `Source-Code/frontend/templates` and serves CSS/JavaScript from `Source-Code/frontend/static`. Set a strong `SECRET_KEY` environment variable before deployment. Demo accounts are intended only for local testing.
 
 ## Technologies
 
-Python 3, Flask, SQLite, HTML, Jinja2, and Bootstrap 5.
+Python 3, Flask, SQLite, HTML, Jinja2, Bootstrap 5, CSS, and JavaScript.
 
 ## AI assistance
 

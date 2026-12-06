@@ -2,7 +2,7 @@
 {% block title %}Quiz Settings{% endblock %}
 {% block content %}
 <h3>Quiz Settings</h3>
-<form method="post" class="card card-body shadow-sm" style="max-width: 480px">
+<form method="post" class="card card-body shadow-sm quiz-settings-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   {% for key, label in [('time_limit_minutes', 'Time limit (minutes)'), ('questions_per_quiz', 'Questions per quiz'), ('marks_per_question', 'Marks per question')] %}
   <div class="mb-3"><label class="form-label">{{ label }} ({{ limits[key][0] }}-{{ limits[key][1] }})</label>

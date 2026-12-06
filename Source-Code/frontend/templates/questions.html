@@ -17,13 +17,13 @@
   <div class="col-auto"><button class="btn btn-outline-dark">Filter</button></div>
 </form>
 <table class="table table-bordered bg-white">
-  <thead class="table-secondary"><tr><th>Topic</th><th>Question</th><th>Difficulty</th><th style="width:170px"></th></tr></thead>
+  <thead class="table-secondary"><tr><th>Topic</th><th>Question</th><th>Difficulty</th><th class="question-actions-column"></th></tr></thead>
   <tbody>
   {% for r in rows %}
     <tr><td>{{ r['topic_name'] }}</td><td>{{ r['question_text'] }}</td><td>{{ r['difficulty'] }}</td>
       <td class="d-flex gap-2">
         <a class="btn btn-sm btn-outline-dark" href="{{ url_for('main.question_edit', question_id=r['question_id']) }}">Edit</a>
-        <form method="post" action="{{ url_for('main.question_delete', question_id=r['question_id']) }}" onsubmit="return confirm('Delete this question?');">
+        <form method="post" action="{{ url_for('main.question_delete', question_id=r['question_id']) }}" data-confirm="Delete this question?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="btn btn-sm btn-outline-danger">Delete</button>
         </form></td></tr>

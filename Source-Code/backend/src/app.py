@@ -290,11 +290,11 @@ def quiz(attempt_id):
                             "AND selected_option_id IS NOT NULL", (attempt_id,)).fetchone()[0]
     topic = conn.execute("SELECT topic_name FROM topics WHERE topic_id = ?",
                          (attempt["topic_id"],)).fetchone()
-    return render_template("quiz.html", attempt=attempt, row=row, options=options, pos=pos,
-                           count=count, answered=answered, left=left, topic=topic)
+    return render_template("quiz.html", attempt=attempt, row=row, options=options,
+                           pos=pos, count=count, answered=answered, left=left, topic=topic)
 
 
-@bp.route("/quiz/<int:attempt_id>/answer", methods=["POST"])
+@bp.route("/quiz/answer/<int:attempt_id>", methods=["POST"])
 @login_required("student")
 def answer(attempt_id):
     attempt = owned_attempt(attempt_id)
@@ -302,105 +302,71 @@ def answer(attempt_id):
         return redirect(url_for("main.result", attempt_id=attempt_id))
     if seconds_left(attempt) <= 0:
         finalize_attempt(attempt_id)
-        flash("Time is up. Your quiz was submitted automatically.", "warning")
         return redirect(url_for("main.result", attempt_id=attempt_id))
-    conn = get_db()
-    pos = request.form.get("q", 1, type=int)
+    pos = request.form.get("q", type=int)
     action = request.form.get("action", "next")
-    row = conn.execute("SELECT * FROM attempt_answers WHERE attempt_id = ? AND position = ?",
-                       (attempt_id, pos)).fetchone()
+    conn = get_db()
+    row = conn.execute(
+        "SELECT answer_id, question_id FROM attempt_answers WHERE attempt_id = ? AND position = ?",
+        (attempt_id, pos)).fetchone()
     if row is None:
-        abort(400)
+        abort(400, "Invalid question position.")
     option_id = request.form.get("option_id", type=int)
-    if option_id is not None and conn.execute(
-            "SELECT 1 FROM options WHERE option_id = ? AND question_id = ?",
-            (option_id, row["question_id"])).fetchone():
-        conn.execute("UPDATE attempt_answers SET selected_option_id = ? WHERE answer_id = ?",
-                     (option_id, row["answer_id"]))
-        conn.commit()
+    if option_id is not None:
+        valid = conn.execute("SELECT 1 FROM options WHERE option_id = ? AND question_id = ?",
+                             (option_id, row["question_id"])).fetchone()
+        if valid is None:
+            abort(400, "Selected option does not belong to this question.")
+    conn.execute("UPDATE attempt_answers SET selected_option_id = ? WHERE answer_id = ?",
+                 (option_id, row["answer_id"]))
+    conn.commit()
     if action == "submit":
         finalize_attempt(attempt_id)
         return redirect(url_for("main.result", attempt_id=attempt_id))
     count = conn.execute("SELECT COUNT(*) FROM attempt_answers WHERE attempt_id = ?",
                          (attempt_id,)).fetchone()[0]
-    new_pos = pos - 1 if action == "prev" else pos + 1
-    return redirect(url_for("main.quiz", attempt_id=attempt_id, q=min(max(new_pos, 1), count)))
-
-
-def load_result(attempt_id):
-    """Return (attempt, review rows, percentage) for a finished attempt, or None."""
-    conn = get_db()
-    attempt = conn.execute(
-        """SELECT a.*, t.topic_name, u.name AS student FROM quiz_attempts a
-           JOIN topics t ON t.topic_id = a.topic_id JOIN users u ON u.user_id = a.user_id
-           WHERE a.attempt_id = ?""", (attempt_id,)).fetchone()
-    if attempt is None:
-        return None
-    review = conn.execute(
-        """SELECT a.position, q.question_text, a.is_correct, so.option_text AS selected_text,
-                  (SELECT option_text FROM options
-                   WHERE question_id = q.question_id AND is_correct = 1) AS correct_text
-           FROM attempt_answers a JOIN questions q ON q.question_id = a.question_id
-           LEFT JOIN options so ON so.option_id = a.selected_option_id
-           WHERE a.attempt_id = ? ORDER BY a.position""", (attempt_id,)).fetchall()
-    return attempt, review, percentage(attempt["score"], attempt["total"])
+    next_pos = max(1, min(count, pos + (1 if action == "next" else -1)))
+    return redirect(url_for("main.quiz", attempt_id=attempt_id, q=next_pos))
 
 
 @bp.route("/result/<int:attempt_id>")
 @login_required()
 def result(attempt_id):
-    loaded = load_result(attempt_id)
-    if loaded is None:
+    attempt = get_db().execute(
+        """SELECT a.*, t.topic_name, u.name AS student
+           FROM quiz_attempts a JOIN topics t ON t.topic_id = a.topic_id
+           JOIN users u ON u.user_id = a.user_id WHERE a.attempt_id = ?""",
+        (attempt_id,)).fetchone()
+    if attempt is None:
         abort(404)
-    attempt, review, pct = loaded
-    owner = attempt["user_id"] == g.user["user_id"]
-    if not owner and g.user["role"] not in STAFF:
+    if attempt["user_id"] != g.user["user_id"] and g.user["role"] not in STAFF:
         abort(403)
     if attempt["end_time"] is None:
-        return redirect(url_for("main.quiz", attempt_id=attempt_id)) if owner else abort(404)
-    correct = sum(1 for r in review if r["is_correct"])
-    return render_template("result.html", attempt=attempt, review=review, pct=pct,
-                           label=performance_label(pct), correct=correct)
+        return redirect(url_for("main.quiz", attempt_id=attempt_id))
+    review = get_db().execute(
+        """SELECT a.position, q.question_text, a.is_correct,
+                  chosen.option_text AS selected_text, correct.option_text AS correct_text
+           FROM attempt_answers a
+           JOIN questions q ON q.question_id = a.question_id
+           LEFT JOIN options chosen ON chosen.option_id = a.selected_option_id
+           LEFT JOIN options correct ON correct.question_id = q.question_id AND correct.is_correct = 1
+           WHERE a.attempt_id = ? ORDER BY a.position""", (attempt_id,)).fetchall()
+    correct_count = sum(1 for item in review if item["is_correct"])
+    pct = percentage(attempt["score"], attempt["total"])
+    return render_template("result.html", attempt=attempt, review=review, correct=correct_count,
+                           pct=pct, label=performance_label(pct))
 
 
-# ----------------------------------------------------------------------------- faculty: questions
-def parse_question_form(form):
-    """Validate the question form; return (data, error message or None)."""
-    text = form.get("question_text", "").strip()
-    topic_id = form.get("topic_id", type=int)
-    difficulty = form.get("difficulty", "Medium")
-    options = [form.get("option_%d" % i, "").strip() for i in range(4)]
-    correct = form.get("correct", type=int)
-    data = {"text": text, "topic_id": topic_id, "difficulty": difficulty,
-            "options": options, "correct": correct}
-    if not text:
-        return data, "Enter the question text."
-    if difficulty not in ("Easy", "Medium", "Hard"):
-        return data, "Choose a valid difficulty."
-    if sum(1 for o in options if o) < 2:
-        return data, "Enter at least two options."
-    if correct is None or not 0 <= correct <= 3 or not options[correct]:
-        return data, "Select a correct option that is not empty."
-    if get_db().execute("SELECT 1 FROM topics WHERE topic_id = ?", (topic_id,)).fetchone() is None:
-        return data, "Choose a valid topic."
-    return data, None
-
-
-def save_options(conn, question_id, options, correct):
-    conn.execute("DELETE FROM options WHERE question_id = ?", (question_id,))
-    for i, text in enumerate(options):
-        if text:
-            conn.execute("INSERT INTO options (question_id, option_text, is_correct) "
-                         "VALUES (?, ?, ?)", (question_id, text, 1 if i == correct else 0))
-
-
+# ----------------------------------------------------------------------------- faculty: question bank
 @bp.route("/questions")
 @login_required(*STAFF)
 def questions():
+    conn = get_db()
+    topics = conn.execute("SELECT topic_id, topic_name FROM topics ORDER BY topic_name").fetchall()
     topic_id = request.args.get("topic_id", type=int)
-    difficulty = request.args.get("difficulty", "")
-    sql = ("SELECT q.question_id, q.question_text, q.difficulty, t.topic_name FROM questions q "
-           "JOIN topics t ON t.topic_id = q.topic_id WHERE 1 = 1")
+    difficulty = request.args.get("difficulty", "").strip()
+    sql = """SELECT q.question_id, q.question_text, q.difficulty, t.topic_name
+             FROM questions q JOIN topics t ON t.topic_id = q.topic_id WHERE 1 = 1"""
     params = []
     if topic_id:
         sql += " AND q.topic_id = ?"
@@ -408,100 +374,97 @@ def questions():
     if difficulty in ("Easy", "Medium", "Hard"):
         sql += " AND q.difficulty = ?"
         params.append(difficulty)
-    rows = get_db().execute(sql + " ORDER BY t.topic_name, q.question_id", params).fetchall()
-    topics = get_db().execute("SELECT * FROM topics ORDER BY topic_name").fetchall()
-    return render_template("questions.html", rows=rows, topics=topics, topic_id=topic_id,
-                           difficulty=difficulty)
+    sql += " ORDER BY t.topic_name, q.question_id DESC"
+    rows = conn.execute(sql, params).fetchall()
+    return render_template("questions.html", topics=topics, rows=rows,
+                           topic_id=topic_id, difficulty=difficulty)
+
+
+def question_form_data(question_id=None):
+    conn = get_db()
+    topics = conn.execute("SELECT topic_id, topic_name FROM topics ORDER BY topic_name").fetchall()
+    data = {"topic_id": topics[0]["topic_id"] if topics else None, "text": "",
+            "difficulty": "Easy", "options": ["", "", "", ""], "correct": 0}
+    if question_id is not None:
+        q = conn.execute("SELECT * FROM questions WHERE question_id = ?", (question_id,)).fetchone()
+        if q is None:
+            abort(404)
+        data["topic_id"], data["text"], data["difficulty"] = q["topic_id"], q["question_text"], q["difficulty"]
+        opts = conn.execute("SELECT * FROM options WHERE question_id = ? ORDER BY option_id",
+                            (question_id,)).fetchall()
+        data["options"] = [o["option_text"] for o in opts] + [""] * (4 - len(opts))
+        data["correct"] = next((i for i, o in enumerate(opts) if o["is_correct"]), 0)
+    return topics, data
 
 
 @bp.route("/questions/new", methods=["GET", "POST"])
 @login_required(*STAFF)
 def question_new():
-    conn = get_db()
-    topics = conn.execute("SELECT * FROM topics ORDER BY topic_name").fetchall()
-    data = {"text": "", "topic_id": request.args.get("topic_id", type=int),
-            "difficulty": "Medium", "options": ["", "", "", ""], "correct": 0}
+    topics, data = question_form_data()
     if request.method == "POST":
-        data, error = parse_question_form(request.form)
-        if error:
-            flash(error, "danger")
-        else:
-            qid = conn.execute("INSERT INTO questions (topic_id, question_text, difficulty) "
-                               "VALUES (?, ?, ?)",
-                               (data["topic_id"], data["text"], data["difficulty"])).lastrowid
-            save_options(conn, qid, data["options"], data["correct"])
-            conn.commit()
-            flash("Question added.", "success")
-            return redirect(url_for("main.questions"))
+        return save_question(None, topics)
     return render_template("question_form.html", topics=topics, data=data, editing=False)
 
 
 @bp.route("/questions/<int:question_id>/edit", methods=["GET", "POST"])
 @login_required(*STAFF)
 def question_edit(question_id):
-    conn = get_db()
-    q = conn.execute("SELECT * FROM questions WHERE question_id = ?", (question_id,)).fetchone()
-    if q is None:
-        abort(404)
-    topics = conn.execute("SELECT * FROM topics ORDER BY topic_name").fetchall()
-    opts = conn.execute("SELECT * FROM options WHERE question_id = ? ORDER BY option_id",
-                        (question_id,)).fetchall()
-    texts = [o["option_text"] for o in opts] + [""] * (4 - len(opts))
-    correct = next((i for i, o in enumerate(opts) if o["is_correct"]), 0)
-    data = {"text": q["question_text"], "topic_id": q["topic_id"], "difficulty": q["difficulty"],
-            "options": texts[:4], "correct": correct}
+    topics, data = question_form_data(question_id)
     if request.method == "POST":
-        data, error = parse_question_form(request.form)
-        if error:
-            flash(error, "danger")
-        else:
-            conn.execute("UPDATE questions SET topic_id = ?, question_text = ?, difficulty = ? "
-                         "WHERE question_id = ?",
-                         (data["topic_id"], data["text"], data["difficulty"], question_id))
-            save_options(conn, question_id, data["options"], data["correct"])
-            conn.commit()
-            flash("Question updated.", "success")
-            return redirect(url_for("main.questions"))
+        return save_question(question_id, topics)
     return render_template("question_form.html", topics=topics, data=data, editing=True)
+
+
+def save_question(question_id, topics):
+    conn = get_db()
+    topic_id = request.form.get("topic_id", type=int)
+    question_text = request.form.get("question_text", "").strip()
+    difficulty = request.form.get("difficulty", "Easy")
+    options = [request.form.get(f"option_{i}", "").strip() for i in range(4)]
+    correct = request.form.get("correct", type=int)
+    if not topic_id or not any(t["topic_id"] == topic_id for t in topics):
+        abort(400, "Choose a valid topic.")
+    if not question_text or difficulty not in ("Easy", "Medium", "Hard"):
+        flash("Enter a question and valid difficulty.", "danger")
+        return redirect(request.url)
+    if len([o for o in options if o]) < 2 or correct not in range(4) or not options[correct]:
+        flash("Enter at least two options and select a filled correct option.", "danger")
+        return redirect(request.url)
+    if question_id is None:
+        question_id = conn.execute(
+            "INSERT INTO questions (topic_id, question_text, difficulty) VALUES (?, ?, ?)",
+            (topic_id, question_text, difficulty)).lastrowid
+    else:
+        conn.execute("UPDATE questions SET topic_id = ?, question_text = ?, difficulty = ? WHERE question_id = ?",
+                     (topic_id, question_text, difficulty, question_id))
+        conn.execute("DELETE FROM options WHERE question_id = ?", (question_id,))
+    conn.executemany(
+        "INSERT INTO options (question_id, option_text, is_correct) VALUES (?, ?, ?)",
+        [(question_id, option, 1 if i == correct else 0)
+         for i, option in enumerate(options) if option])
+    conn.commit()
+    flash("Question saved.", "success")
+    return redirect(url_for("main.questions"))
 
 
 @bp.route("/questions/<int:question_id>/delete", methods=["POST"])
 @login_required(*STAFF)
 def question_delete(question_id):
-    get_db().execute("DELETE FROM questions WHERE question_id = ?", (question_id,))
-    get_db().commit()
+    conn = get_db()
+    conn.execute("DELETE FROM questions WHERE question_id = ?", (question_id,))
+    conn.commit()
     flash("Question deleted.", "info")
     return redirect(url_for("main.questions"))
 
 
-# ----------------------------------------------------------------------------- reports
-def topic_report_data(topic_id):
-    conn = get_db()
-    attempts = conn.execute(
-        """SELECT a.attempt_id, u.name, a.score, a.total, a.start_time
-           FROM quiz_attempts a JOIN users u ON u.user_id = a.user_id
-           WHERE a.topic_id = ? AND a.end_time IS NOT NULL ORDER BY a.attempt_id DESC""",
-        (topic_id,)).fetchall()
-    missed = conn.execute(
-        """SELECT q.question_text, COUNT(*) AS times_asked,
-                  SUM(CASE WHEN a.is_correct = 0 THEN 1 ELSE 0 END) AS times_wrong
-           FROM attempt_answers a JOIN questions q ON q.question_id = a.question_id
-           JOIN quiz_attempts t ON t.attempt_id = a.attempt_id
-           WHERE q.topic_id = ? AND t.end_time IS NOT NULL
-           GROUP BY q.question_id HAVING times_wrong > 0
-           ORDER BY 1.0 * times_wrong / times_asked DESC, times_wrong DESC LIMIT 5""",
-        (topic_id,)).fetchall()
-    return attempts, missed
-
-
+# ----------------------------------------------------------------------------- faculty reports
 @bp.route("/reports")
 @login_required(*STAFF)
 def reports():
     rows = get_db().execute(
         """SELECT t.topic_id, t.topic_name, COUNT(a.attempt_id) AS attempts,
                   ROUND(AVG(100.0 * a.score / a.total), 1) AS avg_pct
-           FROM topics t LEFT JOIN quiz_attempts a
-                ON a.topic_id = t.topic_id AND a.end_time IS NOT NULL
+           FROM topics t LEFT JOIN quiz_attempts a ON a.topic_id = t.topic_id AND a.end_time IS NOT NULL
            GROUP BY t.topic_id ORDER BY t.topic_name""").fetchall()
     return render_template("reports.html", rows=rows)
 
@@ -509,60 +472,27 @@ def reports():
 @bp.route("/reports/topic/<int:topic_id>")
 @login_required(*STAFF)
 def report_topic(topic_id):
-    topic = get_db().execute("SELECT * FROM topics WHERE topic_id = ?", (topic_id,)).fetchone()
+    conn = get_db()
+    topic = conn.execute("SELECT * FROM topics WHERE topic_id = ?", (topic_id,)).fetchone()
     if topic is None:
         abort(404)
-    attempts, missed = topic_report_data(topic_id)
-    return render_template("report_topic.html", topic=topic, attempts=attempts, missed=missed,
-                           percentage=percentage)
+    missed = conn.execute(
+        """SELECT q.question_text, COUNT(a.answer_id) AS times_asked,
+                  SUM(CASE WHEN a.is_correct = 0 THEN 1 ELSE 0 END) AS times_wrong
+           FROM questions q JOIN attempt_answers a ON a.question_id = q.question_id
+           JOIN quiz_attempts qa ON qa.attempt_id = a.attempt_id AND qa.end_time IS NOT NULL
+           WHERE q.topic_id = ? GROUP BY q.question_id ORDER BY times_wrong DESC LIMIT 10""",
+        (topic_id,)).fetchall()
+    attempts = conn.execute(
+        """SELECT qa.attempt_id, u.name, qa.score, qa.total, qa.start_time
+           FROM quiz_attempts qa JOIN users u ON u.user_id = qa.user_id
+           WHERE qa.topic_id = ? AND qa.end_time IS NOT NULL ORDER BY qa.attempt_id DESC""",
+        (topic_id,)).fetchall()
+    return render_template("report_topic.html", topic=topic, missed=missed,
+                           attempts=attempts, percentage=percentage)
 
 
-# ----------------------------------------------------------------------------- JSON API (read-only)
-@bp.route("/api/topics")
-@api_login_required()
-def api_topics():
-    rows = get_db().execute(
-        """SELECT t.topic_id, t.topic_name, t.description, COUNT(q.question_id) AS question_count
-           FROM topics t LEFT JOIN questions q ON q.topic_id = t.topic_id
-           GROUP BY t.topic_id ORDER BY t.topic_name""").fetchall()
-    return jsonify(topics=[dict(r) for r in rows])
-
-
-@bp.route("/api/attempts/<int:attempt_id>")
-@api_login_required()
-def api_attempt(attempt_id):
-    loaded = load_result(attempt_id)
-    if loaded is None:
-        return jsonify(error="attempt not found"), 404
-    attempt, review, pct = loaded
-    if attempt["user_id"] != g.user["user_id"] and g.user["role"] not in STAFF:
-        return jsonify(error="forbidden"), 403
-    if attempt["end_time"] is None:
-        return jsonify(error="attempt not finished"), 409
-    return jsonify(
-        attempt_id=attempt["attempt_id"], topic=attempt["topic_name"], student=attempt["student"],
-        score=attempt["score"], total=attempt["total"], percentage=pct,
-        result=performance_label(pct), started=attempt["start_time"], finished=attempt["end_time"],
-        review=[{"position": r["position"], "question": r["question_text"],
-                 "your_answer": r["selected_text"], "correct_answer": r["correct_text"],
-                 "is_correct": bool(r["is_correct"])} for r in review])
-
-
-@bp.route("/api/reports/topic/<int:topic_id>")
-@api_login_required(*STAFF)
-def api_topic_report(topic_id):
-    topic = get_db().execute("SELECT * FROM topics WHERE topic_id = ?", (topic_id,)).fetchone()
-    if topic is None:
-        return jsonify(error="topic not found"), 404
-    attempts, missed = topic_report_data(topic_id)
-    pcts = [percentage(a["score"], a["total"]) for a in attempts]
-    return jsonify(
-        topic=topic["topic_name"], attempts=len(attempts),
-        average_percentage=round(sum(pcts) / len(pcts), 1) if pcts else None,
-        most_missed=[dict(m) for m in missed])
-
-
-# ----------------------------------------------------------------------------- admin
+# ----------------------------------------------------------------------------- administrator
 @bp.route("/admin/users", methods=["GET", "POST"])
 @login_required("admin")
 def admin_users():
@@ -572,17 +502,16 @@ def admin_users():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         role = request.form.get("role", "student")
-        if not name or "@" not in email or len(password) < 6 or role not in ROLES:
-            flash("Enter a name, a valid email, a password of 6+ characters and a role.", "danger")
+        if not name or not email or "@" not in email or len(password) < 6 or role not in ROLES:
+            flash("Enter valid user details (password must be at least six characters).", "danger")
         elif conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
-            flash("That email is already registered.", "danger")
+            flash("Email already exists.", "danger")
         else:
             conn.execute("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
                          (name, email, generate_password_hash(password), role))
             conn.commit()
             flash("User created.", "success")
-        return redirect(url_for("main.admin_users"))
-    users = conn.execute("SELECT * FROM users ORDER BY role, name").fetchall()
+    users = conn.execute("SELECT user_id, name, email, role FROM users ORDER BY name").fetchall()
     return render_template("admin_users.html", users=users, roles=ROLES)
 
 
@@ -591,13 +520,13 @@ def admin_users():
 def admin_user_role(user_id):
     role = request.form.get("role")
     if role not in ROLES:
-        abort(400)
+        abort(400, "Invalid role.")
     if user_id == g.user["user_id"]:
         flash("You cannot change your own role.", "warning")
     else:
         get_db().execute("UPDATE users SET role = ? WHERE user_id = ?", (role, user_id))
         get_db().commit()
-        flash("Role updated.", "success")
+        flash("User role updated.", "success")
     return redirect(url_for("main.admin_users"))
 
 
@@ -620,19 +549,19 @@ def admin_topics():
     if request.method == "POST":
         name = request.form.get("topic_name", "").strip()
         description = request.form.get("description", "").strip()
-        if not name:
-            flash("Enter a topic name.", "danger")
-        elif conn.execute("SELECT 1 FROM topics WHERE topic_name = ?", (name,)).fetchone():
-            flash("That topic already exists.", "danger")
+        if name:
+            try:
+                conn.execute("INSERT INTO topics (topic_name, description) VALUES (?, ?)",
+                             (name, description))
+                conn.commit()
+                flash("Topic added.", "success")
+            except Exception:
+                flash("A topic with that name may already exist.", "danger")
         else:
-            conn.execute("INSERT INTO topics (topic_name, description) VALUES (?, ?)",
-                         (name, description))
-            conn.commit()
-            flash("Topic added.", "success")
-        return redirect(url_for("main.admin_topics"))
+            flash("Enter a topic name.", "danger")
     topics = conn.execute(
-        """SELECT t.*, COUNT(q.question_id) AS n_questions FROM topics t
-           LEFT JOIN questions q ON q.topic_id = t.topic_id
+        """SELECT t.topic_id, t.topic_name, t.description, COUNT(q.question_id) AS n_questions
+           FROM topics t LEFT JOIN questions q ON q.topic_id = t.topic_id
            GROUP BY t.topic_id ORDER BY t.topic_name""").fetchall()
     return render_template("admin_topics.html", topics=topics)
 
@@ -640,8 +569,9 @@ def admin_topics():
 @bp.route("/admin/topics/<int:topic_id>/delete", methods=["POST"])
 @login_required("admin")
 def admin_topic_delete(topic_id):
-    get_db().execute("DELETE FROM topics WHERE topic_id = ?", (topic_id,))
-    get_db().commit()
+    conn = get_db()
+    conn.execute("DELETE FROM topics WHERE topic_id = ?", (topic_id,))
+    conn.commit()
     flash("Topic deleted.", "info")
     return redirect(url_for("main.admin_topics"))
 
@@ -650,28 +580,29 @@ def admin_topic_delete(topic_id):
 @login_required("admin")
 def admin_settings():
     conn = get_db()
-    limits = {"time_limit_minutes": (1, 180), "questions_per_quiz": (1, 50),
+    limits = {"time_limit_minutes": (1, 120), "questions_per_quiz": (1, 100),
               "marks_per_question": (1, 10)}
     if request.method == "POST":
-        values = {k: request.form.get(k, type=int) for k in limits}
-        if any(values[k] is None or not lo <= values[k] <= hi for k, (lo, hi) in limits.items()):
-            flash("Values are out of range.", "danger")
-        else:
-            for key, value in values.items():
-                conn.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
-                             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                             (key, str(value)))
-            conn.commit()
-            flash("Settings saved.", "success")
-        return redirect(url_for("main.admin_settings"))
-    current = {k: setting_int(k, lo) for k, (lo, _hi) in limits.items()}
+        values = {}
+        for key, (low, high) in limits.items():
+            value = request.form.get(key, type=int)
+            if value is None or not low <= value <= high:
+                flash(f"Invalid value for {key}.", "danger")
+                return redirect(url_for("main.admin_settings"))
+            values[key] = value
+        for key, value in values.items():
+            conn.execute("UPDATE settings SET value = ? WHERE key = ?", (str(value), key))
+        conn.commit()
+        flash("Settings updated.", "success")
+    current = {row["key"]: int(row["value"]) for row in conn.execute("SELECT key, value FROM settings")}
     return render_template("admin_settings.html", current=current, limits=limits)
 
 
-# ----------------------------------------------------------------------------- application factory
 def create_app(config=None):
-    template_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "templates"))
-    app = Flask(__name__, template_folder=template_dir)
+    frontend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
+    template_dir = os.path.join(frontend_dir, "templates")
+    static_dir = os.path.join(frontend_dir, "static")
+    app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY", "dev-only-change-me"),
         DATABASE=os.path.join(app.instance_path, "quiz.db"),

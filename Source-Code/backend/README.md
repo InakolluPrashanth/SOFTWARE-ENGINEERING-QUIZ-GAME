@@ -1,19 +1,21 @@
 # Backend
 
-This folder contains the Flask application and data layer.
+The backend folder contains the server-side application and data layer.
 
-## Source files
+## Structure
 
-- `src/app.py`: Flask routes, quiz workflow, score evaluation, role checks, and JSON endpoints.
-- `src/db.py`: database connection and initialization.
-- `src/schema.sql`: database tables and constraints.
-- `src/seed_data.py`: initial demo users, topics, and questions.
+- `src/app.py`: Flask routes, authentication, quiz workflow, score evaluation, and report handling.
+- `src/db.py`: SQLite connection and initialization helpers.
+- `src/schema.sql`: database schema.
+- `src/seed_data.py`: initial demo users, quiz topics, and questions.
 - `src/requirements.txt`: Python dependencies.
 - `src/tests/`: automated tests.
 
-## Run
+The backend renders templates from `Source-Code/frontend/templates` and serves CSS/JavaScript from `Source-Code/frontend/static`.
 
-From `src/`:
+## Run locally
+
+From this folder's `src/` directory:
 
 ```bash
 python -m venv .venv
@@ -22,4 +24,4 @@ pip install -r requirements.txt
 python app.py
 ```
 
-The Flask app loads its Jinja templates from the sibling `Source-Code/frontend/templates/` folder. SQLite is used by the supplied local prototype. Configure a strong `SECRET_KEY` before deployment and do not use demo accounts in a public production deployment.
+Set a strong `SECRET_KEY` before deployment. Demo credentials are for local testing only.
