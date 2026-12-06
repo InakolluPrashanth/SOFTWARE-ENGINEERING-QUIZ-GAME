@@ -670,7 +670,8 @@ def admin_settings():
 
 # ----------------------------------------------------------------------------- application factory
 def create_app(config=None):
-    app = Flask(__name__)
+    template_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "templates"))
+    app = Flask(__name__, template_folder=template_dir)
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY", "dev-only-change-me"),
         DATABASE=os.path.join(app.instance_path, "quiz.db"),
