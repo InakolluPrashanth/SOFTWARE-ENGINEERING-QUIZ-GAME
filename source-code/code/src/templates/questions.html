@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Question Bank{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="mb-0">Question Bank</h3>
+  <a class="btn btn-dark" href="{{ url_for('main.question_new') }}">Add Question</a>
+</div>
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-4"><select class="form-select" name="topic_id">
+    <option value="">All topics</option>
+    {% for t in topics %}<option value="{{ t['topic_id'] }}" {% if topic_id == t['topic_id'] %}selected{% endif %}>{{ t['topic_name'] }}</option>{% endfor %}
+  </select></div>
+  <div class="col-md-3"><select class="form-select" name="difficulty">
+    <option value="">All difficulties</option>
+    {% for d in ['Easy', 'Medium', 'Hard'] %}<option {% if difficulty == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
+  </select></div>
+  <div class="col-auto"><button class="btn btn-outline-dark">Filter</button></div>
+</form>
+<table class="table table-bordered bg-white">
+  <thead class="table-secondary"><tr><th>Topic</th><th>Question</th><th>Difficulty</th><th style="width:170px"></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r['topic_name'] }}</td><td>{{ r['question_text'] }}</td><td>{{ r['difficulty'] }}</td>
+      <td class="d-flex gap-2">
+        <a class="btn btn-sm btn-outline-dark" href="{{ url_for('main.question_edit', question_id=r['question_id']) }}">Edit</a>
+        <form method="post" action="{{ url_for('main.question_delete', question_id=r['question_id']) }}" onsubmit="return confirm('Delete this question?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-sm btn-outline-danger">Delete</button>
+        </form></td></tr>
+  {% else %}<tr><td colspan="4" class="text-muted">No questions found.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}
